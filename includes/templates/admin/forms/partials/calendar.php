@@ -4,7 +4,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 ?>
-<div class="dgap-calendar disabled">
+<?php
+$dgap_calendar_style  = $form['settings']['calendar_style'] ?? 'modern';
+$dgap_design          = $form['settings']['design'] ?? 'flat';
+$dgap_slot_position   = $form['settings']['slot_position'] ?? ( 'flat' === $dgap_design ? 'inside' : 'outside' );
+$dgap_is_inline_slots = ( 'inline' === $dgap_calendar_style || ( 'flat' === $dgap_design && 'inside' === $dgap_slot_position ) );
+?>
+<div class="dgap-calendar disabled dgap-calendar-style-<?php echo esc_attr( $dgap_calendar_style ); ?>" data-slot-position="<?php echo esc_attr( $dgap_is_inline_slots ? 'inside' : 'outside' ); ?>">
 	<div class="dgap-calendar-header">
 		<button type="button" class="dgap-prev-month" type="button">&lsaquo;</button>
 		<span class="dgap-month-label"></span>

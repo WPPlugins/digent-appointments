@@ -26,7 +26,7 @@
 			<div class="dgap-section">
 				<h3><?php esc_html_e( 'Customer Details', 'digent-appointments' ); ?></h3>
 
-				<!-- Customer Image (Same as Staff) -->
+				<!-- Customer Image (Same as Worker) -->
 				<div class="dgap-avatar-box">
 					<p class="dgap-image-field">
 						<label><?php esc_html_e( 'Profile Image', 'digent-appointments' ); ?></label>
@@ -54,15 +54,10 @@
 					</p>
 				</div>
 
-				<!-- First & Last Name -->
+				<!-- Full Name -->
 				<p>
-					<label><?php esc_html_e( 'First Name', 'digent-appointments' ); ?></label>
-					<input type="text" name="first_name" required>
-				</p>
-
-				<p>
-					<label><?php esc_html_e( 'Last Name', 'digent-appointments' ); ?></label>
-					<input type="text" name="last_name">
+					<label><?php esc_html_e( 'Full Name', 'digent-appointments' ); ?></label>
+					<input type="text" name="full_name" required>
 				</p>
 
 				<p>

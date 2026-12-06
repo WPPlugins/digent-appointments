@@ -3,14 +3,14 @@
 	<div class="dgap-panel-header">
 		<div class="dgap-panel-title">
 			<span class="dashicons dashicons-clock"></span>
-			<h2><?php esc_html_e( 'Add Schedule', 'digent-appointments' ); ?></h2>
+			<h2><?php esc_html_e( 'Add Connection', 'digent-appointments' ); ?></h2>
 		</div>
 		<button class="dgap-close dashicons dashicons-no-alt"></button>
 	</div>
 
-	<form id="dgap-schedule-form" class="dgap-form">
+	<form id="dgap-connection-form" class="dgap-form">
 		<input type="hidden" name="id" value="">
-		<?php wp_nonce_field( 'dgap_schedule_action', '_dgap_nonce' ); ?>
+		<?php wp_nonce_field( 'dgap_connection_action', '_dgap_nonce' ); ?>
 
 		<div class="dgap-panel-body">
 
@@ -43,18 +43,12 @@
 				</p>
 
 				<p>
-					<label><?php esc_html_e( 'Staff Member', 'digent-appointments' ); ?></label>
-					<select name="staff_id" required>
-						<option value=""><?php esc_html_e( '-- Select Staff --', 'digent-appointments' ); ?></option>
-						<?php foreach ( DGAP_Staff_Repo::get_all() as $dgap_staff ) : ?>
-							<option value="<?php echo esc_attr( $dgap_staff['id'] ); ?>">
-								<?php
-									$dgap_full_name = $dgap_staff['first_name'];
-									if ( ! empty( $dgap_staff['last_name'] ) ) {
-										$dgap_full_name .= ' ' . $dgap_staff['last_name'];
-									}
-									echo esc_html( $dgap_full_name );
-								?>
+					<label><?php esc_html_e( 'Worker', 'digent-appointments' ); ?></label>
+					<select name="worker_id" required>
+						<option value=""><?php esc_html_e( '-- Select Worker --', 'digent-appointments' ); ?></option>
+						<?php foreach ( DGAP_Worker_Repo::get_all() as $dgap_workers ) : ?>
+							<option value="<?php echo esc_attr( $dgap_workers['id'] ); ?>">
+								<?php echo esc_html( trim( (string) ( $dgap_workers['full_name'] ?? '' ) ) ); ?>
 							</option>
 						<?php endforeach; ?>
 					</select>
@@ -68,9 +62,6 @@
 
 	<h3>
 		<?php esc_html_e( 'Availability', 'digent-appointments' ); ?>
-		<span class="dgap-muted">
-			<?php esc_html_e( 'When this schedule is available', 'digent-appointments' ); ?>
-		</span>
 	</h3>
 
 	<!-- Days -->
@@ -108,7 +99,12 @@
 
 			<div class="dgap-date-field">
 				<label><?php esc_html_e( 'Start Date', 'digent-appointments' ); ?></label>
-				<input type="date" name="date_start" required>
+				<div class="dgap-date-input-wrap">
+					<input type="text" class="dgap-date-picker" name="date_start" placeholder="YYYY-MM-DD" autocomplete="off" required>
+					<button type="button" class="dgap-date-trigger" tabindex="-1" title="<?php esc_attr_e( 'Open Calendar', 'digent-appointments' ); ?>">
+						<span class="dashicons dashicons-calendar-alt"></span>
+					</button>
+				</div>
 			</div>
 
 			<div class="dgap-date-field">
@@ -116,7 +112,12 @@
 					<?php esc_html_e( 'End Date', 'digent-appointments' ); ?>
 					<span class="dgap-muted"><?php esc_html_e( '(optional)', 'digent-appointments' );?></span>
 				</label>
-				<input type="date" name="date_end">
+				<div class="dgap-date-input-wrap">
+					<input type="text" class="dgap-date-picker" name="date_end" placeholder="YYYY-MM-DD" autocomplete="off">
+					<button type="button" class="dgap-date-trigger" tabindex="-1" title="<?php esc_attr_e( 'Open Calendar', 'digent-appointments' ); ?>">
+						<span class="dashicons dashicons-calendar-alt"></span>
+					</button>
+				</div>
 			</div>
 
 		</div>
@@ -136,13 +137,34 @@
 	<div class="dgap-time-box">
 		<div>
 			<label><?php esc_html_e( 'Starts At', 'digent-appointments' ); ?></label>
-			<input type="time" name="availability[start_time]">
+			<div class="dgap-clock-input-wrap">
+				<input type="text" class="dgap-time-picker" name="availability[start_time]" placeholder="09:00" autocomplete="off">
+				<button type="button" class="dgap-clock-trigger" tabindex="-1" title="<?php esc_attr_e( 'Open Clock Picker', 'digent-appointments' ); ?>">
+					<span class="dashicons dashicons-clock"></span>
+				</button>
+			</div>
 		</div>
 
 		<div>
 			<label><?php esc_html_e( 'Ends At', 'digent-appointments' ); ?></label>
-			<input type="time" name="availability[end_time]">
+			<div class="dgap-clock-input-wrap">
+				<input type="text" class="dgap-time-picker" name="availability[end_time]" placeholder="18:00" autocomplete="off">
+				<button type="button" class="dgap-clock-trigger" tabindex="-1" title="<?php esc_attr_e( 'Open Clock Picker', 'digent-appointments' ); ?>">
+					<span class="dashicons dashicons-clock"></span>
+				</button>
+			</div>
 		</div>
+	</div>
+
+	<!-- Breaks -->
+	<div class="dgap-break-box">
+		<label><?php esc_html_e( 'Break Time', 'digent-appointments' ); ?></label>
+
+		<!-- Break rows will be added here dynamically -->
+
+		<button type="button" class="button button-small dgap-add-break">
+			+ <?php esc_html_e( 'Add Break', 'digent-appointments' ); ?>
+		</button>
 	</div>
 
 	<!-- Capacity -->
@@ -209,7 +231,7 @@
 					<?php esc_html_e( 'Cancel', 'digent-appointments' ); ?>
 				</button>
 				<button type="submit" class="button button-primary">
-					<?php esc_html_e( 'Save Schedule', 'digent-appointments' ); ?>
+					<?php esc_html_e( 'Save Connection', 'digent-appointments' ); ?>
 				</button>
 			</div>
 		</div>

@@ -12,7 +12,6 @@ if ( ! defined( 'ABSPATH' ) ) exit;
             <button type="button" class="dgap-step-dot active" data-step="1"><?php echo esc_html__( '1', 'digent-appointments' ); ?></button>
             <button type="button" class="dgap-step-dot" data-step="2"><?php echo esc_html__( '2', 'digent-appointments' ); ?></button>
             <button type="button" class="dgap-step-dot" data-step="3"><?php echo esc_html__( '3', 'digent-appointments' ); ?></button>
-            <button type="button" class="dgap-step-dot" data-step="4"><?php echo esc_html__( '4', 'digent-appointments' ); ?></button>
         </div>
     </div>
 
@@ -23,8 +22,8 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
             <!-- Step 1: Choose Appointment -->
             <div class="dgap-wizard-step active" data-step="1">
-                <h2 class="dgap-wizard-step-title"><?php echo esc_html__( 'Choose Appointment', 'digent-appointments' ); ?></h2>
-                <p class="dgap-wizard-step-sub"><?php echo esc_html__( 'Select your location, service and staff', 'digent-appointments' ); ?></p>
+                <h2 class="dgap-wizard-step-title" data-label="section_appointment"><?php echo esc_html( ! empty( $form['settings']['labels']['section_appointment'] ) ? $form['settings']['labels']['section_appointment'] : __( 'Choose Appointment', 'digent-appointments' ) ); ?></h2>
+                <p class="dgap-wizard-step-sub"><?php echo esc_html__( 'Select your location, service and worker', 'digent-appointments' ); ?></p>
                 <div class="dgap-field">
                     <label data-label="location"><?php echo esc_html__( 'Location', 'digent-appointments' ); ?></label>
                     <?php include __DIR__ . '/../partials/location.php'; ?>
@@ -41,30 +40,18 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
             <!-- Step 2: Date & Time -->
             <div class="dgap-wizard-step" data-step="2">
-                <h2 class="dgap-wizard-step-title"><?php echo esc_html__( 'Select Date & Time', 'digent-appointments' ); ?></h2>
+                <h2 class="dgap-wizard-step-title" data-label="section_datetime"><?php echo esc_html( ! empty( $form['settings']['labels']['section_datetime'] ) ? $form['settings']['labels']['section_datetime'] : __( 'Select Date & Time', 'digent-appointments' ) ); ?></h2>
                 <p class="dgap-wizard-step-sub"><?php echo esc_html__( 'Pick a date and available slot', 'digent-appointments' ); ?></p>
                 <?php include __DIR__ . '/../partials/calendar.php'; ?>
                 <?php include __DIR__ . '/../partials/timeslots.php'; ?>
             </div>
 
-            <!-- Step 3: Personal Info -->
+            <!-- Step 3: Personal Info & Confirm -->
             <div class="dgap-wizard-step" data-step="3">
-                <h2 class="dgap-wizard-step-title"><?php echo esc_html__( 'Personal Information', 'digent-appointments' ); ?></h2>
+                <h2 class="dgap-wizard-step-title" data-label="section_personal"><?php echo esc_html( ! empty( $form['settings']['labels']['section_personal'] ) ? $form['settings']['labels']['section_personal'] : __( 'Personal Information', 'digent-appointments' ) ); ?></h2>
                 <p class="dgap-wizard-step-sub"><?php echo esc_html__( 'Fields with * are required', 'digent-appointments' ); ?></p>
                 <div class="dgap-personal-info"></div>
-            </div>
-
-            <!-- Step 4: Confirm -->
-            <div class="dgap-wizard-step" data-step="4">
-                <h2 class="dgap-wizard-step-title"><?php echo esc_html__( 'Confirm Booking', 'digent-appointments' ); ?></h2>
-                <p class="dgap-wizard-step-sub"><?php echo esc_html__( 'Review your booking details before submitting', 'digent-appointments' ); ?></p>
-                <label class="dgap-terms">
-                    <input type="checkbox">
-                    <?php echo esc_html__( 'I agree with terms and conditions', 'digent-appointments' ); ?>
-                </label>
-                <div class="dgap-captcha">
-                    <div class="dgap-captcha-box"><?php echo esc_html__( "I'm not a robot", 'digent-appointments' ); ?></div>
-                </div>
+                <?php include __DIR__ . '/../partials/security-fields.php'; ?>
             </div>
 
             <!-- Navigation -->
@@ -75,8 +62,8 @@ if ( ! defined( 'ABSPATH' ) ) exit;
                 <button type="button" class="dgap-wizard-next">
                     <?php echo esc_html__( 'Next', 'digent-appointments' ); ?> &rarr;
                 </button>
-                <button type="button" class="dgap-wizard-submit dgap-btn-submit" style="display:none;">
-                    <?php echo esc_html__( 'Submit', 'digent-appointments' ); ?>
+                <button type="button" class="dgap-wizard-submit dgap-btn-submit" data-label="submit_button" style="display:none;">
+                    <?php echo esc_html( ! empty( $form['settings']['labels']['submit_button'] ) ? $form['settings']['labels']['submit_button'] : __( 'Submit', 'digent-appointments' ) ); ?>
                 </button>
             </div>
 

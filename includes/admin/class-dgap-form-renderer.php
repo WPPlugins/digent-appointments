@@ -11,9 +11,14 @@ class DGAP_Form_Renderer {
 			$form['layout'] = 'layout-1';
 		}
 	
-		$settings   = $form['settings'] ?? [];
-		$appearance = $settings['appearance'] ?? [];
-		$design     = $settings['design'] ?? 'flat';
+		$settings       = $form['settings'] ?? [];
+		$appearance     = $settings['appearance'] ?? [];
+		$design         = $settings['design'] ?? 'flat';
+		$slot_display   = ( 'flat' === $design && 'scroll' === ( $settings['slot_display'] ?? 'full' ) ) ? 'scroll' : 'full';
+		$selection_mode = $settings['selection_mode'] ?? 'location_service_worker';
+		if ( ! in_array( $selection_mode, [ 'location_service_worker', 'location_service', 'service_only' ], true ) ) {
+			$selection_mode = 'location_service_worker';
+		}
 
 		// Build CSS variables.
 		$font_size     = ! empty( $appearance['font_size'] )
@@ -30,7 +35,7 @@ class DGAP_Form_Renderer {
 
 		$primary_color = ! empty( $appearance['primary_color'] )
 			? esc_attr( $appearance['primary_color'] )
-			: '#4f46e5';
+			: '#2563eb';
 
 		$bg_color      = ! empty( $appearance['bg_color'] )
 			? esc_attr( $appearance['bg_color'] )
@@ -38,7 +43,7 @@ class DGAP_Form_Renderer {
 
 		$border_radius = isset( $appearance['border_radius'] )
 			? esc_attr( $appearance['border_radius'] ) . 'px'
-			: '8px';
+			: '3px';
 
 		$button_style  = ! empty( $appearance['button_style'] )
 			? esc_attr( $appearance['button_style'] )
@@ -54,7 +59,7 @@ class DGAP_Form_Renderer {
 
 		$heading_color = ! empty( $appearance['heading_font_color'] )
 			? esc_attr( $appearance['heading_font_color'] )
-			: '#1d2327';
+			: '#0f172a';
 
 		$form_width = ! empty( $appearance['form_width'] )
 			? esc_attr( $appearance['form_width'] )
@@ -88,10 +93,18 @@ class DGAP_Form_Renderer {
 			$layout_file = DGAP_PLUGIN_DIR_PATH . 'includes/templates/admin/forms/' . $layout . '.php';
 		}
 
+		ob_start();
 		if ( file_exists( $layout_file ) ) {
 			include $layout_file;
 		} else {
 			echo '<p>' . esc_html__( 'Layout not found', 'digent-appointments' ) . '</p>';
 		}
+		$html = ob_get_clean();
+
+		return str_replace(
+			'class="dgap-preview-wrap',
+			'data-selection-mode="' . esc_attr( $selection_mode ) . '" data-slot-display="' . esc_attr( $slot_display ) . '" class="dgap-preview-wrap btn-' . esc_attr( $button_style ),
+			$html
+		);
 	}
 }

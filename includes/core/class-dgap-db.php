@@ -5,8 +5,67 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class DGAP_DB {
 
+	/**
+	 * Safely rename legacy staff/schedules tables and columns to workers/connections.
+	 */
+	public static function migrate_legacy_tables() {
+		global $wpdb;
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Schema migration for legacy table/column names.
+		$old_workers     = $wpdb->prefix . 'dgap_staff';
+		$new_workers     = $wpdb->prefix . 'dgap_workers';
+		$old_connections = $wpdb->prefix . 'dgap_schedules';
+		$new_connections = $wpdb->prefix . 'dgap_connections';
+		$bookings_table  = $wpdb->prefix . 'dgap_bookings';
+		$vacations_table = $wpdb->prefix . 'dgap_vacations';
+
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $old_workers ) ) === $old_workers
+			&& $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $new_workers ) ) !== $new_workers ) {
+			$wpdb->query( "RENAME TABLE `{$old_workers}` TO `{$new_workers}`" );
+		}
+
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $old_connections ) ) === $old_connections
+			&& $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $new_connections ) ) !== $new_connections ) {
+			$wpdb->query( "RENAME TABLE `{$old_connections}` TO `{$new_connections}`" );
+		}
+
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $new_connections ) ) === $new_connections ) {
+			$has_old_col = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $new_connections, 'staff_id' ) );
+			$has_new_col = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $new_connections, 'worker_id' ) );
+			if ( $has_old_col && ! $has_new_col ) {
+				$wpdb->query( "ALTER TABLE `{$new_connections}` CHANGE `staff_id` `worker_id` BIGINT UNSIGNED NOT NULL" );
+			}
+		}
+
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $bookings_table ) ) === $bookings_table ) {
+			$has_old_w = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $bookings_table, 'staff_id' ) );
+			$has_new_w = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $bookings_table, 'worker_id' ) );
+			if ( $has_old_w && ! $has_new_w ) {
+				$wpdb->query( "ALTER TABLE `{$bookings_table}` CHANGE `staff_id` `worker_id` BIGINT UNSIGNED NOT NULL" );
+			}
+
+			$has_old_c = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $bookings_table, 'schedule_id' ) );
+			$has_new_c = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $bookings_table, 'connection_id' ) );
+			if ( $has_old_c && ! $has_new_c ) {
+				$wpdb->query( "ALTER TABLE `{$bookings_table}` CHANGE `schedule_id` `connection_id` BIGINT UNSIGNED NOT NULL" );
+			}
+		}
+
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $vacations_table ) ) === $vacations_table ) {
+			$col_type = $wpdb->get_row( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $vacations_table, 'type' ), ARRAY_A );
+			if ( $col_type && isset( $col_type['Type'] ) && strpos( $col_type['Type'], 'staff' ) !== false ) {
+				$wpdb->query( "ALTER TABLE `{$vacations_table}` MODIFY COLUMN `type` ENUM('staff','worker','service') NOT NULL" );
+				$wpdb->query( "UPDATE `{$vacations_table}` SET `type` = 'worker' WHERE `type` = 'staff'" );
+				$wpdb->query( "ALTER TABLE `{$vacations_table}` MODIFY COLUMN `type` ENUM('worker','service') NOT NULL" );
+			}
+		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+	}
+
 	public static function create_tables() {
 		global $wpdb;
+
+		self::migrate_legacy_tables();
 
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
@@ -18,35 +77,35 @@ class DGAP_DB {
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			name VARCHAR(255) NOT NULL,
 			address TEXT,
+			city VARCHAR(150) NULL,
 			latitude VARCHAR(50),
 			longitude VARCHAR(50),
 			timezone VARCHAR(100),
-			business_hours LONGTEXT NULL,
 			status TINYINT DEFAULT 1,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY (id)
 		) $charset;";
 
-		$tables['staff'] = "CREATE TABLE {$wpdb->prefix}dgap_staff (
+		$tables['worker'] = "CREATE TABLE {$wpdb->prefix}dgap_workers (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-			first_name VARCHAR(150) NOT NULL,
-			last_name VARCHAR(150) NULL,
+			full_name VARCHAR(255) NOT NULL,
 			image_id BIGINT UNSIGNED NULL,
 			description TEXT,
 			email VARCHAR(255),
 			phone_dial_code VARCHAR(10) NULL,
 			phone VARCHAR(50),
+			color VARCHAR(7) DEFAULT '#2563eb',
 			status TINYINT DEFAULT 1,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY (id)
 		) $charset;";
 
-		$tables['timeoff'] = "CREATE TABLE {$wpdb->prefix}dgap_timeoff (
+		$tables['vacations'] = "CREATE TABLE {$wpdb->prefix}dgap_vacations (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			name VARCHAR(255) NOT NULL,
-			type ENUM('staff','service') NOT NULL,
+			type ENUM('worker','service') NOT NULL,
 			entity_ids LONGTEXT NOT NULL,			
 			dates LONGTEXT NOT NULL,
 			status TINYINT(1) DEFAULT 1,
@@ -65,17 +124,18 @@ class DGAP_DB {
 			daily_limit INT,
 			advanced_booking INT,
 			price DECIMAL(10,2),
+			color VARCHAR(7) DEFAULT '#2563eb',
 			status TINYINT DEFAULT 1,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY (id)
 		) $charset;";
 
-		$tables['schedules'] = "CREATE TABLE {$wpdb->prefix}dgap_schedules (
+		$tables['connections'] = "CREATE TABLE {$wpdb->prefix}dgap_connections (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			location_id BIGINT UNSIGNED NOT NULL,
 			service_id BIGINT UNSIGNED NOT NULL,
-			staff_id BIGINT UNSIGNED NOT NULL,
+			worker_id BIGINT UNSIGNED NOT NULL,
 			capacity INT DEFAULT 1,
 			availability LONGTEXT NOT NULL,
 			recurrence_type VARCHAR(20) DEFAULT 'weekly',
@@ -89,7 +149,7 @@ class DGAP_DB {
 			PRIMARY KEY (id),
 			KEY location_id (location_id),
 			KEY service_id (service_id),
-			KEY staff_id (staff_id)
+			KEY worker_id (worker_id)
 		) $charset;";
 
 
@@ -97,8 +157,7 @@ class DGAP_DB {
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			user_id BIGINT UNSIGNED DEFAULT NULL,
 			email VARCHAR(190) NOT NULL,
-			first_name VARCHAR(100) NOT NULL,
-			last_name VARCHAR(100) DEFAULT NULL,
+			full_name VARCHAR(255) NOT NULL,
 			image_id BIGINT UNSIGNED NULL,
 			phone_dial_code VARCHAR(10) DEFAULT NULL,
 			phone VARCHAR(50),
@@ -114,10 +173,10 @@ class DGAP_DB {
 		$tables['bookings'] = "CREATE TABLE {$wpdb->prefix}dgap_bookings (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			user_id BIGINT UNSIGNED NULL,
-			schedule_id BIGINT UNSIGNED NOT NULL,
+			connection_id BIGINT UNSIGNED NOT NULL,
 			location_id BIGINT UNSIGNED NOT NULL,
 			service_id BIGINT UNSIGNED NOT NULL,
-			staff_id BIGINT UNSIGNED NOT NULL,
+			worker_id BIGINT UNSIGNED NOT NULL,
 			booking_date DATE NOT NULL,
 			start_time TIME NOT NULL,
 			end_time TIME NOT NULL,
@@ -130,11 +189,11 @@ class DGAP_DB {
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			PRIMARY KEY (id),
 			KEY user_id (user_id),
-			KEY schedule_id (schedule_id),
+			KEY connection_id (connection_id),
 			KEY customer_id (customer_id),
 			KEY location_id (location_id),
 			KEY service_id (service_id),
-			KEY staff_id (staff_id),
+			KEY worker_id (worker_id),
 			KEY status_date (status, booking_date)
 		) $charset;";
 

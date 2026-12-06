@@ -41,8 +41,8 @@
 				</p>
 
 				<p>
-					<label><?php esc_html_e( 'Staff', 'digent-appointments' ); ?></label>
-					<select name="staff_id" required></select>
+					<label><?php esc_html_e( 'Worker', 'digent-appointments' ); ?></label>
+					<select name="worker_id" required></select>
 				</p>
 			</div>
 
@@ -51,13 +51,8 @@
 				<h3><?php esc_html_e( 'Customer Details', 'digent-appointments' ); ?></h3>
 
 				<p>
-					<label><?php esc_html_e( 'First Name', 'digent-appointments' ); ?></label>
-					<input type="text" name="first_name" required>
-				</p>
-
-				<p>
-					<label><?php esc_html_e( 'Last Name', 'digent-appointments' ); ?></label>
-					<input type="text" name="last_name" required>
+					<label><?php esc_html_e( 'Full Name', 'digent-appointments' ); ?></label>
+					<input type="text" name="full_name" required>
 				</p>
 
 				<p>
@@ -72,10 +67,9 @@
 						<input
 							type="text"
 							name="phone_dial_code"
-							class="dgap-phone-dial-code"
+							class="dgap-phone-dial-code dgap-phone-code-select"
 							placeholder="+91"
 							pattern="^\+?[0-9]+$"
-							style="width:70px;"
 							required
 						>
 						<input
@@ -97,7 +91,12 @@
 				<div class="dgap-time-box">
 					<div>
 						<label><?php esc_html_e( 'Booking Date', 'digent-appointments' ); ?></label>
-						<input type="date" name="booking_date" required>
+						<div class="dgap-date-input-wrap">
+							<input type="text" class="dgap-date-picker" name="booking_date" placeholder="YYYY-MM-DD" autocomplete="off" required>
+							<button type="button" class="dgap-date-trigger" tabindex="-1" title="<?php esc_attr_e( 'Open Calendar', 'digent-appointments' ); ?>">
+								<span class="dashicons dashicons-calendar-alt"></span>
+							</button>
+						</div>
 					</div>
 
 					<div>
@@ -136,15 +135,18 @@
 					<option value="pending"><?php esc_html_e( 'Pending', 'digent-appointments' ); ?></option>
 					<option value="confirmed"><?php esc_html_e( 'Confirmed', 'digent-appointments' ); ?></option>
 					<option value="abandoned"><?php esc_html_e( 'Abandoned', 'digent-appointments' ); ?></option>
+					<option value="expired"><?php esc_html_e( 'Expired', 'digent-appointments' ); ?></option>
 					<option value="cancelled"><?php esc_html_e( 'Cancelled', 'digent-appointments' ); ?></option>
 				</select>
 			</div>
+
+			<?php do_action( 'dgap_booking_panel_after_fields' ); ?>
 
 		</div>
 
 		<!-- ================= Footer ================= -->
 		<div class="dgap-panel-footer">
-			<div class="dgap-footer-error" style="display:none;"></div>
+			<div class="dgap-footer-error dgap-is-hidden"></div>
 
 			<div class="dgap-footer-actions">
 				<button type="button" class="button button-secondary dgap-close">

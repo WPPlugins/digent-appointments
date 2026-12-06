@@ -14,11 +14,140 @@ class DGAP_Bookings_Ajax {
 
 		add_action( 'wp_ajax_dgap_get_locations', [ $this, 'get_locations' ] );		
 		add_action( 'wp_ajax_dgap_get_services', [ $this, 'get_services' ] );		
-		add_action( 'wp_ajax_dgap_get_staffs', [ $this, 'get_staffs' ] );		
+		add_action( 'wp_ajax_dgap_get_workers', [ $this, 'get_workers' ] );		
 		add_action( 'wp_ajax_dgap_get_slots', [ $this, 'get_slots' ] );	
 
 		add_action( 'wp_ajax_dgap_update_booking_status', [ $this, 'update_booking_status' ] );		
+		add_action( 'wp_ajax_dgap_bulk_action_bookings', [ $this, 'bulk_action' ] );
+		add_action( 'admin_post_dgap_export_bookings', [ $this, 'export_csv' ] );
 
+	}
+
+	/**
+	 * Export all or filtered bookings to CSV
+	 */
+	public function export_csv() {
+		check_admin_referer( 'dgap_export_bookings', '_dgap_nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Permission denied.', 'digent-appointments' ), 403 );
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$filters = [
+			'status'      => isset( $_GET['status'] ) ? sanitize_text_field( wp_unslash( $_GET['status'] ) ) : '',
+			'location_id' => isset( $_GET['location_id'] ) ? absint( $_GET['location_id'] ) : 0,
+			'service_id'  => isset( $_GET['service_id'] ) ? absint( $_GET['service_id'] ) : 0,
+			'worker_id'    => isset( $_GET['worker_id'] ) ? absint( $_GET['worker_id'] ) : 0,
+			'date_from'   => isset( $_GET['date_from'] ) ? sanitize_text_field( wp_unslash( $_GET['date_from'] ) ) : '',
+			'date_to'     => isset( $_GET['date_to'] ) ? sanitize_text_field( wp_unslash( $_GET['date_to'] ) ) : '',
+			's'           => isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : '',
+		];
+
+		$rows = DGAP_Booking_Repo::get_filtered( $filters );
+
+		$filename = 'digent-bookings-' . current_time( 'Y-m-d' ) . '.csv';
+
+		// Prevent any stray buffered output from corrupting the CSV stream.
+		while ( ob_get_level() > 0 ) {
+			ob_end_clean();
+		}
+
+		if ( ! headers_sent() ) {
+			nocache_headers();
+			header( 'Content-Type: text/csv; charset=utf-8' );
+			header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
+		}
+
+		// UTF-8 BOM for Excel compatibility.
+		echo "\xEF\xBB\xBF";
+		$out = fopen( 'php://output', 'w' );
+
+		fputcsv(
+			$out,
+			[
+				'Booking ID',
+				'Date',
+				'Start Time',
+				'End Time',
+				'Customer',
+				'Email',
+				'Location',
+				'Service',
+				'Worker',
+				'Price',
+				'Status',
+				'Notes',
+			],
+			',',
+			'"',
+			'\\'
+		);
+
+		$safe_cell = static function ( $val ) {
+			$val = (string) $val;
+			if ( $val !== '' && in_array( $val[0], [ '=', '+', '-', '@' ], true ) ) {
+				return "'" . $val;
+			}
+			return $val;
+		};
+
+		foreach ( $rows as $r ) {
+			fputcsv(
+				$out,
+				[
+					(int) ( $r['id'] ?? 0 ),
+					$safe_cell( $r['booking_date'] ?? '' ),
+					$safe_cell( $r['start_time'] ?? '' ),
+					$safe_cell( $r['end_time'] ?? '' ),
+					$safe_cell( trim( (string) ( $r['customer_name'] ?? '' ) ) ),
+					$safe_cell( $r['customer_email'] ?? '' ),
+					$safe_cell( $r['location_name'] ?? '' ),
+					$safe_cell( $r['service_name'] ?? '' ),
+					$safe_cell( trim( (string) ( $r['worker_name'] ?? '' ) ) ),
+					number_format( (float) ( $r['price'] ?? 0 ), 2, '.', '' ),
+					$safe_cell( ucfirst( (string) ( $r['status'] ?? '' ) ) ),
+					$safe_cell( $r['booking_note'] ?? '' ),
+				],
+				',',
+				'"',
+				'\\'
+			);
+		}
+
+		exit;
+	}
+
+	/**
+	 * Bulk status update or delete for selected bookings
+	 */
+	public function bulk_action() {
+		check_ajax_referer( 'dgap_admin_action', '_dgap_nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( [ 'message' => esc_html__( 'Permission denied.', 'digent-appointments' ) ], 403 );
+		}
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$ids         = isset( $_POST['ids'] ) ? array_values( array_filter( array_map( 'absint', (array) $_POST['ids'] ) ) ) : [];
+		$bulk_action = isset( $_POST['bulk_action'] ) ? sanitize_key( wp_unslash( $_POST['bulk_action'] ) ) : '';
+
+		if ( empty( $ids ) || empty( $bulk_action ) ) {
+			wp_send_json_error( [ 'message' => esc_html__( 'No bookings or action selected.', 'digent-appointments' ) ] );
+		}
+
+		if ( 'delete' === $bulk_action ) {
+			$count = DGAP_Booking_Repo::bulk_delete( $ids );
+			wp_send_json_success( [ 'count' => $count, 'action' => 'delete' ] );
+		}
+
+		$allowed_statuses = [ 'pending', 'confirmed', 'completed', 'cancelled', 'abandoned', 'expired' ];
+		if ( in_array( $bulk_action, $allowed_statuses, true ) ) {
+			$count = DGAP_Booking_Repo::bulk_update_status( $ids, $bulk_action );
+			wp_send_json_success( [ 'count' => $count, 'action' => $bulk_action ] );
+		}
+
+		wp_send_json_error( [ 'message' => esc_html__( 'Invalid bulk action.', 'digent-appointments' ) ] );
 	}
 
 		/**
@@ -46,6 +175,7 @@ class DGAP_Bookings_Ajax {
 			'cancelled',
 			'completed',
 			'abandoned',
+			'expired',
 			'reserved',
 		];
 
@@ -120,9 +250,9 @@ class DGAP_Bookings_Ajax {
 		wp_send_json_success( $results );
 	}
 
-	/* ================= Staff ================= */
+	/* ================= Worker ================= */
 
-	public function get_staffs() {
+	public function get_workers() {
 
 		check_ajax_referer( 'dgap_admin_action', '_dgap_nonce' );
 
@@ -137,7 +267,7 @@ class DGAP_Bookings_Ajax {
 			wp_send_json_error( esc_html__( 'Invalid data.', 'digent-appointments' ) );
 		}
 
-		$results = DGAP_Booking_Repo::get_staff_by_location_service(
+		$results = DGAP_Booking_Repo::get_workers_by_location_service(
 			$location_id,
 			$service_id
 		);
@@ -155,39 +285,80 @@ class DGAP_Bookings_Ajax {
 			wp_send_json_error( esc_html__( 'Permission denied.', 'digent-appointments' ) );
 		}
 
-		$staff_id    = absint( $_POST['staff_id'] ?? 0 );
+		$worker_id    = absint( $_POST['worker_id'] ?? 0 );
 		$service_id  = absint( $_POST['service_id'] ?? 0 );
 		$location_id = absint( $_POST['location_id'] ?? 0 );
+		$booking_id  = absint( $_POST['booking_id'] ?? 0 );
 		$date        = sanitize_text_field( wp_unslash( $_POST['date'] ?? '' ) );
 
-		if ( ! $staff_id || ! $service_id || ! $location_id || ! $date ) {
+		if ( ! $worker_id || ! $service_id || ! $location_id || ! $date ) {
 			wp_send_json_error( esc_html__( 'Invalid data.', 'digent-appointments' ) );
 		}
 
-		$schedule = DGAP_Booking_Repo::get_schedule(
-			$location_id,
-			$service_id,
-			$staff_id,
-			$date
-		);
-
-		if ( ! $schedule ) {
-			wp_send_json_error( esc_html__( 'No schedule found.', 'digent-appointments' ) );
-		}
-
 		$service = DGAP_Booking_Repo::get_service_meta( $service_id );
-
 		if ( ! $service ) {
 			wp_send_json_error( esc_html__( 'Service not found.', 'digent-appointments' ) );
 		}
 
-		$slots = DGAP_Slot_Generator::generate_slot_from_schedule(
-			$schedule,
-			$service,
+		$connections = DGAP_Booking_Repo::get_connections(
+			$location_id,
+			$service_id,
+			$worker_id,
 			$date
 		);
 
-		wp_send_json_success( $slots );
+		$slots = [];
+		if ( ! empty( $connections ) ) {
+			$slots = DGAP_Slot_Generator::generate_slots_from_connections(
+				$connections,
+				$service,
+				$date
+			);
+		}
+
+		// When editing an existing booking, keep its current slot selectable on that date.
+		if ( $booking_id > 0 ) {
+			$existing = DGAP_Booking_Repo::get( $booking_id );
+			if ( $existing && ( $existing['booking_date'] ?? '' ) === $date ) {
+				$cur_start = substr( (string) ( $existing['start_time'] ?? '' ), 0, 5 );
+				$cur_end   = substr( (string) ( $existing['end_time'] ?? '' ), 0, 5 );
+				if ( '' !== $cur_start && '' !== $cur_end ) {
+					$already_exists = false;
+					foreach ( $slots as $s ) {
+						if ( ( $s['start'] ?? '' ) === $cur_start && ( $s['end'] ?? '' ) === $cur_end ) {
+							$already_exists = true;
+							break;
+						}
+					}
+					if ( ! $already_exists ) {
+						$general_settings = get_option( 'dgap_general_settings', [] );
+						$time_format      = ( '12' === (string) ( $general_settings['time_format'] ?? '24' ) ) ? 'g:i A' : 'H:i';
+						$slot_label_style = $general_settings['slot_label_style'] ?? 'from_to';
+						$st_ts            = strtotime( $date . ' ' . $cur_start );
+						$en_ts            = strtotime( $date . ' ' . $cur_end );
+						$cur_label        = ( 'from' === $slot_label_style )
+							? date_i18n( $time_format, $st_ts )
+							: sprintf( '%s - %s', date_i18n( $time_format, $st_ts ), date_i18n( $time_format, $en_ts ) );
+
+						array_unshift(
+							$slots,
+							[
+								'start' => $cur_start,
+								'end'   => $cur_end,
+								'label' => $cur_label . ' ' . esc_html__( '(Current)', 'digent-appointments' ),
+							]
+						);
+					}
+				}
+			}
+		}
+
+		wp_send_json_success(
+			[
+				'slots' => $slots,
+				'price' => isset( $service['price'] ) ? (float) $service['price'] : null,
+			]
+		);
 	}
 
 	public function calendar() {
@@ -209,9 +380,11 @@ class DGAP_Bookings_Ajax {
 				'start' => $booking['booking_date'] . 'T' . $booking['start_time'],
 				'end'   => $booking['booking_date'] . 'T' . $booking['end_time'],
 				'extendedProps' => [
-					'status'  => $booking['status'],
-					'staff'   => $booking['staff_name'],
-					'price'   => $booking['price'],
+					'status'       => $booking['status'],
+					'worker'       => $booking['worker_name'],
+					'price'        => $booking['price'],
+					'serviceColor' => sanitize_hex_color( $booking['service_color'] ?? '' ) ?: '#2563eb',
+					'workerColor'  => sanitize_hex_color( $booking['worker_color'] ?? '' ) ?: '#2563eb',
 				],
 			];
 		}
@@ -233,31 +406,67 @@ class DGAP_Bookings_Ajax {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized --Reason: Sanitization is handled below
 		parse_str( wp_unslash( $_POST['data'] ), $data );
 
+		$location_id  = absint( $data['location_id'] ?? 0 );
+		$service_id   = absint( $data['service_id'] ?? 0 );
+		$worker_id     = absint( $data['worker_id'] ?? 0 );
+		$booking_date = sanitize_text_field( $data['booking_date'] ?? '' );
+
+		$start_time = sanitize_text_field( $data['start_time'] ?? '' );
+		$end_time   = sanitize_text_field( $data['end_time'] ?? '' );
+		if ( ( '' === $start_time || '' === $end_time ) && ! empty( $data['time_slot'] ) ) {
+			$slot_raw   = sanitize_text_field( $data['time_slot'] );
+			$slot_parts = preg_split( '/\s*(?:\||-)\s*/', $slot_raw );
+			if ( count( $slot_parts ) >= 2 ) {
+				$start_time = trim( $slot_parts[0] );
+				$end_time   = trim( $slot_parts[1] );
+			}
+		}
+
+		if ( ! $location_id || ! $service_id || ! $worker_id || '' === $booking_date || '' === $start_time || '' === $end_time ) {
+			wp_send_json_error( [ 'message' => esc_html__( 'Please select location, service, worker, date, and a valid time slot.', 'digent-appointments' ) ] );
+		}
+
+		$connection_id = ! empty( $data['connection_id'] )
+			? absint( $data['connection_id'] )
+			: DGAP_Booking_Repo::resolve_connection_id_for_booking( $location_id, $service_id, $worker_id, $booking_date, $start_time, $end_time );
+
+		$booking_id = ! empty( $data['id'] ) ? absint( $data['id'] ) : 0;
+
+		$customer_id = absint( $data['customer_id'] ?? 0 );
+		if ( ! $customer_id ) {
+			$customer_id = DGAP_Booking_Repo::get_or_create_customer(
+				[
+					'user_id'         => ! empty( $data['user_id'] ) ? (int) $data['user_id'] : null,
+					'full_name'       => sanitize_text_field( $data['full_name'] ?? '' ),
+					'email'           => sanitize_email( $data['email'] ?? '' ),
+					'phone_dial_code' => sanitize_text_field( $data['phone_dial_code'] ?? '' ),
+					'phone'           => sanitize_text_field( $data['phone'] ?? '' ),
+					'notes'           => sanitize_textarea_field( $data['booking_note'] ?? '' ),
+				]
+			);
+		}
+
+		$status  = sanitize_text_field( $data['status'] ?? 'pending' );
 		$payload = [
-			'user_id'      => ! empty( $data['user_id'] ) ? (int) $data['user_id'] : null,
-			'customer_id'  => absint( $data['customer_id'] ),
-			'schedule_id'  => absint( $data['schedule_id'] ),
-			'location_id'  => absint( $data['location_id'] ),
-			'service_id'   => absint( $data['service_id'] ),
-			'staff_id'     => absint( $data['staff_id'] ),
-			'booking_date' => sanitize_text_field( $data['booking_date'] ),
-			'start_time'   => sanitize_text_field( $data['start_time'] ),
-			'end_time'     => sanitize_text_field( $data['end_time'] ),
-			'price'        => isset( $data['price'] ) ? (float) $data['price'] : 0,
-			'booking_note' => sanitize_textarea_field( $data['booking_note'] ?? '' ),
-			'status'       => sanitize_text_field( $data['status'] ?? 'pending' ),
-			'ip_address'   => sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR']  ?? null ) ),
+			'user_id'       => ! empty( $data['user_id'] ) ? (int) $data['user_id'] : null,
+			'customer_id'   => $customer_id,
+			'connection_id' => $connection_id,
+			'location_id'   => $location_id,
+			'service_id'    => $service_id,
+			'worker_id'     => $worker_id,
+			'booking_date'  => $booking_date,
+			'start_time'    => $start_time,
+			'end_time'      => $end_time,
+			'price'         => isset( $data['price'] ) && '' !== $data['price'] ? (float) $data['price'] : 0,
+			'booking_note'  => sanitize_textarea_field( $data['booking_note'] ?? '' ),
+			'status'        => $status,
+			'ip_address'    => sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ?? null ) ),
 		];
 
-		/**
-		 * 👉 Future hook:
-		 * slot overlap validation
-		 * payment validation
-		 */
-		if ( ! empty( $data['id'] ) ) {
-			$result = DGAP_Booking_Repo::update( (int) $data['id'], $payload );
+		if ( $booking_id > 0 ) {
+			$result = DGAP_Booking_Repo::update( $booking_id, $payload );
 		} else {
-			$result = DGAP_Booking_Repo::insert( $payload );
+			$result = DGAP_Booking_Repo::insert_with_slot_lock( $payload );
 		}
 
 		// ❌ DB error
@@ -267,6 +476,22 @@ class DGAP_Bookings_Ajax {
 					'message' => esc_html( $result->get_error_message() ),
 				]
 			);
+		}
+
+		if ( ! $booking_id && $result ) {
+			$email_data = array_merge(
+				$payload,
+				[
+					'booking_id'    => (int) $result,
+					'full_name'     => sanitize_text_field( $data['full_name'] ?? '' ),
+					'customer_name' => sanitize_text_field( $data['full_name'] ?? '' ),
+					'email'         => sanitize_email( $data['email'] ?? '' ),
+					'phone'         => trim( sanitize_text_field( ( $data['phone_dial_code'] ?? '' ) . ' ' . ( $data['phone'] ?? '' ) ) ),
+				]
+			);
+			DGAP_Email_Notification::send_notification_email( $status, $email_data, 'admin' );
+			DGAP_Email_Notification::send_notification_email( $status, $email_data, 'customer' );
+			DGAP_Email_Notification::send_notification_email( $status, $email_data, 'employee' );
 		}
 
 		wp_send_json_success(

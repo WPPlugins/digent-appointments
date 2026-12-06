@@ -3,12 +3,48 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class DGAP_Staff_Ajax {
+class DGAP_Workers_Ajax {
 
 	public function register() {
-		add_action( 'wp_ajax_dgap_save_staff', [ $this, 'save' ] );
-		add_action( 'wp_ajax_dgap_get_staff', [ $this, 'get' ] );
-		add_action( 'wp_ajax_dgap_delete_staff', [ $this, 'delete' ] );
+		add_action( 'wp_ajax_dgap_save_worker', [ $this, 'save' ] );
+		add_action( 'wp_ajax_dgap_get_worker', [ $this, 'get' ] );
+		add_action( 'wp_ajax_dgap_delete_worker', [ $this, 'delete' ] );
+		add_action( 'wp_ajax_dgap_bulk_action_workers', [ $this, 'bulk_action' ] );
+	}
+
+	/**
+	 * Bulk activate, deactivate, or delete worker members
+	 */
+	public function bulk_action() {
+		check_ajax_referer( 'dgap_admin_action', '_dgap_nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( [ 'message' => esc_html__( 'Permission denied.', 'digent-appointments' ) ], 403 );
+		}
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$ids         = isset( $_POST['ids'] ) ? array_values( array_filter( array_map( 'absint', (array) $_POST['ids'] ) ) ) : [];
+		$bulk_action = isset( $_POST['bulk_action'] ) ? sanitize_key( wp_unslash( $_POST['bulk_action'] ) ) : '';
+
+		if ( empty( $ids ) || empty( $bulk_action ) ) {
+			wp_send_json_error( [ 'message' => esc_html__( 'No worker members or action selected.', 'digent-appointments' ) ] );
+		}
+
+		if ( 'delete' === $bulk_action ) {
+			$count = DGAP_Worker_Repo::bulk_delete( $ids );
+			foreach ( $ids as $deleted_id ) {
+				do_action( 'dgap_worker_deleted', absint( $deleted_id ) );
+			}
+			wp_send_json_success( [ 'count' => $count, 'action' => 'delete' ] );
+		}
+
+		if ( 'active' === $bulk_action || 'inactive' === $bulk_action ) {
+			$status = ( 'active' === $bulk_action ) ? 1 : 0;
+			$count  = DGAP_Worker_Repo::bulk_update_status( $ids, $status );
+			wp_send_json_success( [ 'count' => $count, 'action' => $bulk_action ] );
+		}
+
+		wp_send_json_error( [ 'message' => esc_html__( 'Invalid bulk action.', 'digent-appointments' ) ] );
 	}
 
 	public function save() {
@@ -40,10 +76,10 @@ class DGAP_Staff_Ajax {
 		/* ===============================
 		* Mandatory Field Validation
 		* =============================== */
-		if ( empty( $data['first_name'] ) ) {
+		if ( empty( $data['full_name'] ) ) {
 			wp_send_json_error(
 				[
-					'message' => esc_html__( 'First name is required.', 'digent-appointments' ),
+					'message' => esc_html__( 'Full name is required.', 'digent-appointments' ),
 				]
 			);
 		}
@@ -110,20 +146,20 @@ class DGAP_Staff_Ajax {
 		}
 
 		$payload = [
-			'first_name'      => sanitize_text_field( $data['first_name'] ),
-			'last_name'       => sanitize_text_field( $data['last_name'] ?? '' ),
+			'full_name'       => sanitize_text_field( $data['full_name'] ),
 			'email'           => sanitize_email( $data['email'] ),
 			'phone'           => sanitize_text_field( $phone ),
 			'phone_dial_code' => sanitize_text_field( $phone_dial_code ),
 			'description'     => sanitize_textarea_field( $data['description'] ?? '' ),
 			'image_id'        => ! empty( $data['image_id'] ) ? absint( $data['image_id'] ) : null,
+			'color'           => sanitize_hex_color( $data['color'] ?? '' ) ?: '#2563eb',
 			'status'          => isset( $data['status'] ) ? 1 : 0,
 		];
 
 		if ( ! empty( $data['id'] ) ) {
-			$result = DGAP_Staff_Repo::update( absint( $data['id'] ), $payload );
+			$result = DGAP_Worker_Repo::update( absint( $data['id'] ), $payload );
 		} else {
-			$result = DGAP_Staff_Repo::insert( $payload );
+			$result = DGAP_Worker_Repo::insert( $payload );
 		}
 
 		/* ===============================
@@ -136,6 +172,9 @@ class DGAP_Staff_Ajax {
 				]
 			);
 		}
+
+		$worker_id = ! empty( $data['id'] ) ? absint( $data['id'] ) : absint( $result );
+		do_action( 'dgap_worker_saved', $worker_id, $data );
 
 		wp_send_json_success(
 			[
@@ -150,8 +189,9 @@ class DGAP_Staff_Ajax {
             wp_send_json_error( [ 'message' => esc_html__( 'You do not have permission to view this item.', 'digent-appointments' ) ], 403 );
         }
         $id = absint( $_POST['id'] ?? 0 );
-		$staff = DGAP_Staff_Repo::get( $id );
-		wp_send_json_success( $staff );
+		$worker = DGAP_Worker_Repo::get( $id );
+		$worker = apply_filters( 'dgap_get_worker_response', $worker, $id );
+		wp_send_json_success( $worker );
 	}
 
 	public function delete() {
@@ -160,7 +200,8 @@ class DGAP_Staff_Ajax {
             wp_send_json_error( [ 'message' => esc_html__( 'You do not have permission to delete this item.', 'digent-appointments' ) ], 403 );
         }
         $id = absint( $_POST['id'] ?? 0 );
-		DGAP_Staff_Repo::delete( $id );
+		DGAP_Worker_Repo::delete( $id );
+		do_action( 'dgap_worker_deleted', $id );
 		wp_send_json_success();
 	}
 }
